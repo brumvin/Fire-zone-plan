@@ -325,3 +325,14 @@ test('shared client keeps approved revisions separate from local proofs',async({
  await expect(page.locator('#printFinal')).toBeEnabled();
  expect(errors).toEqual([])
 });
+
+test('Joblogic CSV maps only the chosen site and preserves a quoted comma',async({page})=>{
+ await page.goto('http://127.0.0.1:4173/');
+ await page.getByText('Choose site from a Joblogic CSV').click();
+ await page.setInputFiles('#jlFile',{name:'demo.csv',mimeType:'text/csv',buffer:Buffer.from('Site ID,Customer Name,Site Name\r\n005,"Example, Ltd",Store A\r\n006,Test,Store B')});
+ await page.fill('#jlQuery','005');
+ await page.click('#useSite');
+ await expect(page.locator('#site')).toHaveValue('Store A');
+ await expect(page.locator('#customer')).toHaveValue('Example, Ltd');
+ await page.reload();await expect(page.locator('#siteRef')).toHaveValue('005');
+});

@@ -47,7 +47,7 @@ var readyGeometry=new WeakMap();
 function geometry(f){return JSON.stringify([f.walls,f.doors,f.stairs,f.rooms,f.markers,f.pending,f.labels])}
 function floor(){return state.floors[state.activeFloor]}
 function saveDraft(silent){
-  state.customer=$('customer').value;state.site=$('site').value;state.building=$('building').value;state.engineer=$('engineer').value;
+  state.siteRef=$('siteRef').value;state.customer=$('customer').value;state.site=$('site').value;state.building=$('building').value;state.engineer=$('engineer').value;
   var f=floor();f.notes=$('floorNotes').value;f.status=$('floorStatus').value;f.checks={exits:$('checkExits').checked,panel:$('checkPanel').checked,stairs:$('checkStairs').checked};f.updatedAt=new Date().toISOString();
   var fingerprint=geometry(f);
   if(readyGeometry.has(f)&&readyGeometry.get(f)!==fingerprint){
@@ -97,7 +97,7 @@ function setMode(mode){
 $('modeEngineer').onclick=function(){setMode('engineer')};$('modeDesktop').onclick=function(){if(remote){opened=remote=null;$('desktopWorkspace').classList.add('hidden')}setMode('desktop')};$('modeFinal').onclick=function(){setMode('final')};
 
 function syncForm(){
-  $('customer').value=state.customer||'';$('site').value=state.site||'';$('building').value=state.building||'';$('engineer').value=state.engineer||'';
+  $('siteRef').value=state.siteRef||'';$('customer').value=state.customer||'';$('site').value=state.site||'';$('building').value=state.building||'';$('engineer').value=state.engineer||'';
   $('surveyStatus').textContent=state.status||'Draft';$('surveyStatus').className='pill '+(state.status==='Submitted'?'green':'orange');
   loadFloorForm();renderFloorTabs();renderEngineer();
 }
@@ -971,6 +971,7 @@ function parseSurvey(raw,office){
   if(office&&pack.purpose!=='office')throw Error('Use a file created with Export for office.');
   var result=newState();
   for(var key of ['customer','site','building','engineer'])result[key]=string(s[key]);
+  result.siteRef=string(s.siteRef||"");
   result.floors=s.floors.map(o=>{
     var f=newFloor(string(o.name));f.notes=string(o.notes);f.status=o.status==='Ready'?'Ready':'In progress';
     requireValue(typeof o.source==='string'&&(!o.source||/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(o.source)));
@@ -1115,8 +1116,8 @@ $('modeTeam').onclick=()=>{setMode('team');refreshTeam()};
 $('teamRefresh').onclick=()=>{$('teamDetail').hidden=true;refreshTeam()};
 $('jlExport').onclick=()=>{
  const q=v=>'"'+String(v??'').replace(/^[\s]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
- const rows=[['Customer','Site','Building','Floor','Engineer','Status','Zone','Room']];
- for(let f of state.floors)for(let r of f.rooms.length?f.rooms:[{}])rows.push([state.customer,state.site,state.building,f.name,state.engineer,f.status,r.zone||'',r.name]);
+ saveDraft(true);const rows=[['Customer','Site','Site reference','Building','Floor','Engineer','Status','Zone','Room']];
+ for(let f of state.floors)for(let r of f.rooms.length?f.rooms:[{}])rows.push([state.customer,state.site,state.siteRef,state.building,f.name,state.engineer,f.status,r.zone||'',r.name]);
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(row=>row.map(q).join(',')).join('\r\n')],{type:'text/csv'}));a.download='survey-register.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 };
 refreshTeam();
@@ -1380,6 +1381,54 @@ $('revert').onclick=()=>{
  if(f.walls.length||f.markers.length||f.rooms.length||f.doors.length||f.stairs.length)return notePhoto('Remove geometry before restoring the photo.');
  if(confirm('Restore the original and clear pending scan results?')){resetSource(f.original);loadFloorForm();renderEngineer();saveDraft(true)}
 };
+
+// The site register stays in memory. Only the selected site enters a survey.
+function rowsFromCSV(text){
+ const header=text.split(/\r?\n/)[0],sep=[',',';','\t'].sort((a,b)=>header.split(b).length-header.split(a).length)[0];
+ let rows=[],row=[],v='',quoted=false;
+ for(let i=0;i<=text.length;i++){
+   let c=i===text.length?'\n':text[i];
+   if(c==='"'){
+     if(quoted&&text[i+1]==='"'){v+='"';i++}else quoted=!quoted
+   }else if(!quoted&&(c===sep||c==='\n'||c==='\r')){
+     row.push(v.trim());v='';
+     if(c!==sep){if(row.some(Boolean))rows.push(row);row=[]}
+   }else v+=c
+ }
+ if(quoted||rows.length<2||rows[0].length<2)throw Error('Choose a CSV with headers and at least one site.');
+ return rows
+}
+let register=[];
+$('jlFile').onchange=async function(){
+ let input=this.files[0];if(!input)return;this.value='';
+ try{
+  if(input.size>20000000)throw Error('Choose a register under 20 MB.');
+  let rows=rowsFromCSV((await input.text()).replace(/^\uFEFF/,'')),headers=rows.shift();
+  for(let [id,match] of [['jlClient',/^(customer|client)(name)?$/],['jlSite',/^site(name|description)?$/],['jlRef',/^site(id|ref|reference|number|code|no)$/]]){
+    let el=$(id);el.replaceChildren(new Option('Choose column',''),...headers.map((h,i)=>new Option(h,String(i))));
+    let at=headers.findIndex(h=>match.test(h.toLowerCase().replace(/[^a-z]/g,'')));el.value=at<0?'':String(at)
+  }
+  register=rows;$('jlMap').hidden=false;$('jlQuery').value='';listSites()
+ }catch(e){$('jlNote').textContent=e.message}
+};
+function listSites(){
+ let q=$('jlQuery').value.trim().toLowerCase(),matches=[],i=0;
+ for(let row of register){
+  let label=['jlSite','jlClient','jlRef'].map(id=>row[$(id).value]).filter(Boolean).join(' · ');
+  if(label&&label.toLowerCase().includes(q))matches.push(new Option(label,String(i)));
+  if(matches.length===100)break;i++
+ }
+ $('jlResults').replaceChildren(...matches);
+ $('jlNote').textContent=register.length+' rows loaded locally. Check column mapping. Up to 100 matches shown.'
+}
+for(let id of ['jlSite','jlClient','jlRef','jlQuery'])$(id).oninput=listSites;
+$('useSite').onclick=()=>{
+ let row=register[$('jlResults').value];if(!row||!row[$('jlSite').value]){$('jlNote').textContent='Select a site name column and a site.';return}
+ if(($('customer').value||$('site').value)&&!confirm('Update the customer and site for this survey?'))return;
+ $('customer').value=row[$('jlClient').value]||'';$('site').value=row[$('jlSite').value];
+ $('siteRef').value=row[$('jlRef').value]||'';saveDraft(false);$('jlNote').textContent='Site applied to this survey.'
+};
+$('siteRef').onchange=()=>saveDraft(true);
 
 syncForm();renderQueue();updateReadiness();
 })();

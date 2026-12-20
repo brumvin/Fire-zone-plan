@@ -48,9 +48,14 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
       <div><h2>Engineer Zone Plan Survey</h2><div class="small">Capture the building layout accurately. Do not decide fire alarm zones onsite.</div></div>
       <button id="newSurvey">New survey</button><span id="surveyStatus" class="pill orange">Draft</span>
     </div>
-    <div class="grid4">
+    <details style="margin:10px 0"><summary>Choose site from a Joblogic CSV</summary>
+<p class="small">Choose a site export with column headings. The register stays in this tab. Only the selected values are saved with your survey.</p>
+<input type="file" id="jlFile" accept=".csv,text/csv"><p id="jlNote" role="status" class="small"></p>
+<div id="jlMap" hidden><div class="grid3"><label>Customer<select id="jlClient"></select></label><label>Site<select id="jlSite"></select></label><label>Site ID<select id="jlRef"></select></label></div>
+<div class="toolbar"><input id="jlQuery" placeholder="Search by site, ID or customer"><select id="jlResults" aria-label="Matched sites" style="max-width:100%"></select><button id="useSite">Use this site</button></div></div></details>
+<div class="grid4">
       <div class="field"><label>Customer</label><input id="customer" placeholder="Customer"></div>
-      <div class="field"><label>Site</label><input id="site" placeholder="Site"></div>
+      <div class="field"><label>Site</label><input id="site" placeholder="Site"><input id="siteRef" aria-label="Site reference" placeholder="Site reference (optional)"></div>
       <div class="field"><label>Building</label><input id="building" placeholder="Building / block"></div>
       <div class="field"><label>Engineer</label><input id="engineer" placeholder="Engineer name"></div>
     </div>
