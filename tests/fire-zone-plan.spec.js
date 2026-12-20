@@ -279,3 +279,49 @@ test('mobile backup, connected wall and fresh desktop transfer',async({page,brow
     await expect(office.locator('#engineerSvg line.wall')).toHaveCount(2);
   }finally{await office.close()}
 });
+
+test('shared client keeps approved revisions separate from local proofs',async({page})=>{
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ let plans=[],survey,actor='engineer',role='Engineer';
+ await page.route('**/records',async route=>{
+   let b=route.request().postDataJSON(),result;
+   if(b.op==='list')result={plans,email:actor,role};
+   else if(b.op==='open')result={...plans[0],survey,entries:plans};
+   else{
+     let stage={submit:'Submitted',prepare:'Prepared',approve:'Verified'}[b.op];
+     survey=b.survey||survey;
+     survey.id='shared-test';survey.status=stage;
+     if(stage==='Verified'){survey.verifiedAt=new Date().toISOString();survey.verifiedBy=actor}
+     plans=[{plan:survey.id,version:b.version+1,stage,actor,site:survey.site,stamp:new Date().toISOString()}];
+     result=plans[0]
+   }
+   await route.fulfill({json:result})
+ });
+ await page.goto('http://127.0.0.1:4173/');
+ await page.fill('#site','Shared pilot');
+ const svg=page.locator('#engineerSvg');
+ await page.click('#expand');
+ await expect(page.locator('#inTools [data-tool="wall"]')).toBeVisible();
+ await page.click('#expand');
+ for(let xy of [[80,80,400,80],[80,80,80,310],[80,310,400,310],[400,80,400,310]])await pointerDrag(page,svg,...xy);
+ await page.check('#checkExits');await page.check('#checkPanel');
+ await page.click('#markFloorReady');await page.click('#submitTeam');
+ await expect(page.locator('#sharedTitle')).toContainText('Submitted');
+ role='Office';actor='office';await page.click('#teamRefresh');
+ await expect(page.locator('#teamUser')).toContainText('Office');
+ await page.click('#teamList button');await page.getByText('Prepare revision',{exact:true}).click();
+ await page.click('#autoRooms');await page.click('#roomList [data-rsel]');
+ await page.click('#zoneButtons [data-zone="1"]');await page.click('#teamprepare');
+ await expect(page.locator('#sharedTitle')).toContainText('Prepared');
+ role='Verifier';actor='check';await page.click('#teamRefresh');
+ await expect(page.locator('#teamUser')).toContainText('Verifier');
+ await page.click('#teamList button');page.once('dialog',d=>d.accept());
+ await page.getByText('Approve saved revision').click();
+ await page.getByText('View verified sheet').click();
+ await expect(page.locator('#finalSheet')).toBeVisible();
+ await expect(page.locator('#finalLegend')).toContainText('Zone 1');
+ await expect(page.locator('#proof')).toHaveText('');
+ await expect(page.locator('#printFinal')).toBeEnabled();
+ expect(errors).toEqual([])
+});
