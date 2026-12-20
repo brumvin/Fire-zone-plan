@@ -224,3 +224,49 @@ test('photo scan survives reload and cannot be submitted unfinished',async({page
   await page.click('#submitSurvey');
   await expect(page.locator('#submitMessage')).toContainText('unresolved scan');
 });
+
+test('mobile backup, connected wall and fresh desktop transfer',async({page,browser})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('http://127.0.0.1:4173/');
+  const svg=page.locator('#engineerSvg');
+  await svg.scrollIntoViewIfNeeded();
+  const r=await svg.boundingBox(),y=r.height/2;
+  await pointerDrag(page,svg,40,y,250,y,101);
+  await pointerDrag(page,svg,250,y,250,y+70,102);
+  await page.click('[data-tool="select"]');
+  const first=svg.locator('line.wall').first(),second=svg.locator('line.wall').nth(1);
+  const original=await first.getAttribute('y1');
+  await svg.scrollIntoViewIfNeeded();
+  const hit=await first.boundingBox();
+  await page.mouse.move(hit.x+40,hit.y);
+  await page.mouse.down();
+  await page.mouse.move(hit.x+40,hit.y-30,{steps:5});
+  await page.mouse.up();
+  expect(await first.getAttribute('y1')).not.toEqual(original);
+  expect(await second.getAttribute('y1')).toEqual(await first.getAttribute('y1'));
+  await page.click('#splitWall');
+  await expect(svg.locator('line.wall')).toHaveCount(3);
+  await page.click('#joinWall');
+  await expect(svg.locator('line.wall')).toHaveCount(2);
+  await page.fill('#site','Office transfer test');
+  await page.click('#markFloorReady');
+  async function download(id){
+    const result=page.waitForEvent('download');
+    await page.click(id);
+    return (await result).path()
+  }
+  const file=await download('#exportOffice');
+  const backup=await download('#backup');
+  const office=await browser.newPage();
+  try{
+    await office.goto('http://127.0.0.1:4173/');
+    await office.click('#modeDesktop');
+    await office.setInputFiles('#officeFile',file);
+    await expect(office.locator('#reviewTitle')).toContainText('Office transfer test');
+    await expect(office.locator('#desktopSvg line.wall')).toHaveCount(2);
+    await office.click('#modeEngineer');
+    office.once('dialog',d=>d.accept());
+    await office.setInputFiles('#restoreFile',backup);
+    await expect(office.locator('#engineerSvg line.wall')).toHaveCount(2);
+  }finally{await office.close()}
+});

@@ -42,10 +42,18 @@ function panMove(svg,v,d,e){
   applyView(svg,v,d.label)
 }
 
+var readyGeometry=new WeakMap();
+function geometry(f){return JSON.stringify([f.walls,f.doors,f.stairs,f.rooms,f.markers,f.pending,f.labels])}
 function floor(){return state.floors[state.activeFloor]}
 function saveDraft(silent){
   state.customer=$('customer').value;state.site=$('site').value;state.building=$('building').value;state.engineer=$('engineer').value;
   var f=floor();f.notes=$('floorNotes').value;f.status=$('floorStatus').value;f.checks={exits:$('checkExits').checked,panel:$('checkPanel').checked,stairs:$('checkStairs').checked};f.updatedAt=new Date().toISOString();
+  var fingerprint=geometry(f);
+  if(readyGeometry.has(f)&&readyGeometry.get(f)!==fingerprint){
+    $('floorStatus').value=f.status='In progress';state.status='Draft';
+    $('surveyStatus').textContent='Draft';renderFloorTabs();updateReadiness()
+  }
+  if(f.status==='Ready')readyGeometry.set(f,fingerprint);else readyGeometry.delete(f);
   var raw=serialise(state);
   try{
     if(localStorage.getItem(DRAFT_KEY)!==lastDraft)throw Error('Draft changed in another tab. Export your copy before reloading.');
@@ -91,7 +99,7 @@ function loadFloorForm(){
   $('scanAddWall').setAttribute('aria-pressed','false');
   $('scanStatus').textContent=activeScan()?'Review saved walls below.':floor().source?'Photo attached. Review the drawing or scan again.':'Upload a sketch or draw below.';
   if(activeScan()||floor().walls.length)setTool('select');
-  var f=floor();$('floorNotes').value=f.notes||'';$('floorStatus').value=f.status||'Not started';$('checkExits').checked=!!f.checks.exits;$('checkPanel').checked=!!f.checks.panel;$('checkStairs').checked=!!f.checks.stairs;
+  var f=floor();if(f.status==='Ready')readyGeometry.set(f,geometry(f));$('floorNotes').value=f.notes||'';$('floorStatus').value=f.status||'Not started';$('checkExits').checked=!!f.checks.exits;$('checkPanel').checked=!!f.checks.panel;$('checkStairs').checked=!!f.checks.stairs;
   if(f.source){$('photoPreview').src=f.source;$('photoPreview').classList.remove('hidden');$('sourceBadge').textContent='Photo attached';$('sourceBadge').className='pill blue'}else{$('photoPreview').classList.add('hidden');$('sourceBadge').textContent='No source';$('sourceBadge').className='pill'}
 }
 function renderFloorTabs(){
@@ -225,7 +233,7 @@ function getSelected(){
 }
 function alterSize(dir){
   var o=getSelected();if(!o)return;snapshot();
-  if(selected.kind==='wall'){var dx=o.x2-o.x1,dy=o.y2-o.y1,L=Math.hypot(dx,dy)||1,factor=dir>0?1.12:.88;o.x2=o.x1+dx/L*L*factor;o.y2=o.y1+dy/L*L*factor;if(o.type==='ARC'){o.cx=(o.x1+o.x2)/2;o.cy=(o.y1+o.y2)/2+30}}
+  if(selected.kind==='wall'){var resize={base:frame(floor()),orig:clone(o),end:2};var dx=o.x2-o.x1,dy=o.y2-o.y1,L=Math.hypot(dx,dy)||1,factor=dir>0?1.12:.88;o.x2=o.x1+dx/L*L*factor;o.y2=o.y1+dy/L*L*factor;if(o.type==='ARC'){o.cx=(o.x1+o.x2)/2;o.cy=(o.y1+o.y2)/2+30}linkWall(resize,o);checkDrag(resize)}
   else if(selected.kind==='room'){o.w=Math.max(20,o.w+(dir>0?10:-10));o.h=Math.max(20,o.h+(dir>0?10:-10))}
   else if(selected.kind==='door'||selected.kind==='stairs'||selected.kind==='marker'){o.size=Math.max(.55,Math.min(2.5,(o.size||1)+(dir>0?.12:-.12)))}
   renderEngineer();saveDraft(true)
@@ -343,6 +351,11 @@ esvg.onpointermove=function(e){
 function finishEngineer(e){
   if(scanPointerFinish(e))return;
   if(!drag||drag.id!==e.pointerId)return;
+  if(e.type==='pointercancel'){
+    if(drag.base)Object.assign(floor(),drag.base);
+    else if(drag.orig&&getSelected())Object.assign(getSelected(),drag.orig);
+    drag=null;renderEngineer();return
+  }
   if(drag.type==='draw'){snapshot();var a=drag.start,b=drag.now;
     if(tool==='room'){var x=Math.min(a.x,b.x),y=Math.min(a.y,b.y),rw=Math.abs(b.x-a.x),rh=Math.abs(b.y-a.y);if(rw>=30&&rh>=30){floor().rooms.push({id:uid(),x:x,y:y,w:rw,h:rh,name:'Room '+(floor().rooms.length+1),zone:0,labelX:null,labelY:null});selected={kind:'room',i:floor().rooms.length-1}}}
     else if(tool==='arc'){if(Math.hypot(b.x-a.x,b.y-a.y)>=20){var mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dx=b.x-a.x,dy=b.y-a.y,L=Math.hypot(dx,dy)||1;floor().walls.push({type:'ARC',axis:'ARC',x1:a.x,y1:a.y,x2:b.x,y2:b.y,cx:mx-dy/L*35,cy:my+dx/L*35});selected={kind:'wall',i:floor().walls.length-1}}}
@@ -483,6 +496,7 @@ function linkWall(d,w){
   if(!d.base||d.orig.type==='ARC'||!$('linkWalls').checked)return;
   var f=floor(),all=f.walls.concat(f.pending?.walls||[]),before=d.base.walls.concat(d.base.pending?.walls||[]);
   var o=d.orig,h=o.axis==='H',v=o.axis==='V';
+  all.forEach((other,i)=>{if(other!==w)Object.assign(other,before[i])});
   if(!d.end&&(h||v)){
     if(h){w.x1=o.x1;w.x2=o.x2}else{w.y1=o.y1;w.y2=o.y2}
   }
@@ -525,7 +539,7 @@ function validWalls(f){
   return f.walls.concat(f.pending?.walls||[]).every(w=>wallLen(w)>=5&&[w.x1,w.x2].every(x=>x>=0&&x<=W)&&[w.y1,w.y2].every(y=>y>=0&&y<=H))
 }
 function checkDrag(d){var f=floor();
-  if(d.base&&!validWalls(f)){
+  if(d.base&&!validWalls(f)&&validWalls(d.base)){
     Object.assign(f,d.base);selected=null;scanSelected=-1;
     $('scanStatus').textContent='Move cancelled. A wall was too short or outside the plan.'
   }
@@ -567,8 +581,10 @@ function reviewScanUI(){
 }
 function scanSnapPoint(p,w,end,axis){
   if(!$('scanSnap').checked)return p;
-  var all=(activeScan()?.walls||[]).concat(floor().walls),best=null,dist=9;
-  all.forEach(function(o){if(o===w||o.type==='ARC')return;
+  var all=floor().walls.concat(activeScan()?.walls||[]),best=null,dist=9;
+  var d=scanDrag||drag,base=d?.base,initial=base&&base.walls.concat(base.pending?.walls||[]);
+  all.forEach(function(o,i){if(o===w||o.type==='ARC')return;
+    if(initial&&$('linkWalls').checked&&nearestWall([initial[i]],d.orig['x'+end],d.orig['y'+end])?.d<1.6)return;
     var candidates=[{x:o.x1,y:o.y1},{x:o.x2,y:o.y2}];
     if(axis==='H'&&o.axis==='V'&&p.y>=Math.min(o.y1,o.y2)-9&&p.y<=Math.max(o.y1,o.y2)+9)candidates.push({x:o.x1,y:p.y});
     if(axis==='V'&&o.axis==='H'&&p.x>=Math.min(o.x1,o.x2)-9&&p.x<=Math.max(o.x1,o.x2)+9)candidates.push({x:p.x,y:o.y1});
@@ -679,7 +695,7 @@ $('scanHorizontal').onclick=function(){scanWallAction('H')};
 $('scanVertical').onclick=function(){scanWallAction('V')};
 $('scanAddWall').onclick=function(){this.setAttribute('aria-pressed',String(this.getAttribute('aria-pressed')!=='true'))};
 $('recogniseText').onclick=recogniseScanText;
-$('acceptText').onclick=function(){var p=currentTextPreview();if(!p)return;var labels=p.items.filter(function(t){return t.keep&&t.text.trim()});if(!labels.length)return;snapshot();labels.forEach(function(t){floor().markers.push(scanTextMarker(t.text.trim(),t.x,t.y))});floor().labels=null;showTextReview();renderEngineer();saveDraft(true);$('scanStatus').textContent=labels.length+' editable text labels added.'};
+$('acceptText').onclick=function(){var p=currentTextPreview();if(!p)return;var labels=p.items.filter(function(t){return t.keep&&t.text.trim()});if(!labels.length&&!confirm('Discard all suggested labels?'))return;snapshot();labels.forEach(function(t){floor().markers.push(scanTextMarker(t.text.trim(),t.x,t.y))});floor().labels=null;showTextReview();renderEngineer();saveDraft(true);$('scanStatus').textContent=labels.length+' editable text labels added.'};
 $('scanOpacity').oninput=function(){renderEngineer()};
 $('discardScan').onclick=function(){if(!activeScan()||!confirm('Discard the remaining unconfirmed walls?'))return;snapshot();floor().pending=null;scanSelected=-1;renderEngineer();saveDraft(true);$('scanStatus').textContent='Preview discarded. Existing drawing unchanged.'};
 $('acceptScan').onclick=function(){var f=floor();if(!f.pending?.walls.length){$('scanStatus').textContent='No candidates for this source.';return}
@@ -868,7 +884,10 @@ dsvg.onpointerup=finishDesktop;dsvg.onpointercancel=finishDesktop;
 
 $('saveReview').onclick=function(){if(saveReviewData())$('verifyMessage').textContent='Review saved locally. Current status · '+reviewSub().status}
 $('markVerified').onclick=function(){
-  var s=reviewSub();if(!s||!saveReviewData())return;var issues=[];s.floors.forEach(function(f){if(!f.rooms||!f.rooms.length)issues.push(f.name+' has no rooms');else if(f.rooms.some(function(r){return !r.zone}))issues.push(f.name+' has unzoned rooms')});if(!$('preparedBy').value.trim())issues.push('Prepared by is required');if(!$('verifiedBy').value.trim())issues.push('Verified by is required');
+  var s=reviewSub();if(!s||!saveReviewData())return;var issues=[];
+
+  
+  s.floors.forEach(function(f){if(!f.rooms||!f.rooms.length)issues.push(f.name+' has no rooms');else if(f.rooms.some(function(r){return !r.zone}))issues.push(f.name+' has unzoned rooms')});if(!$('preparedBy').value.trim())issues.push('Prepared by is required');if(!$('verifiedBy').value.trim())issues.push('Verified by is required');
   if(issues.length){$('verifyMessage').textContent='Cannot verify: '+issues.join(' · ');return}s.status='Verified';s.verifiedAt=new Date().toISOString();if(!saveQueue(queue)){s.status='In Review';s.verifiedAt='';return}$('reviewStatus').textContent='Verified';$('reviewStatus').className='pill green';$('verifyMessage').textContent='Plan verified and available in Final Plan mode.'
 };
 
