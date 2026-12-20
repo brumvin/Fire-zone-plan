@@ -92,3 +92,8 @@ main{max-width:1480px}.card{padding:clamp(12px,2vw,24px);box-shadow:0 2px 6px #1
  #finalSite,.issueBox{overflow-wrap:anywhere}
  .legend,.issueBox,.finalHeader{flex-shrink:0}
 }
+@media print{
+ html,body,main,#finalMode{margin:0!important;padding:0!important;max-width:none!important;width:100%!important}
+ #finalSheet:not(.hidden){margin:0!important;height:calc(var(--height) - 4mm);max-height:calc(var(--height) - 4mm)}
+ #finalSvg{flex:1 1 0;min-height:0!important;overflow:hidden}
+}
