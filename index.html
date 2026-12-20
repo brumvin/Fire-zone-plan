@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Fire Zone Plan Builder</title>
+<title>Linaker · Fire Zone Plan</title>
 <link rel="stylesheet" href="style.css">
 <style>
 #draftNote.notice,#importNote {display:block;margin:8px 0}
@@ -16,23 +16,32 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
   .toolbar button{white-space:normal}
 }
 </style>
-</head>
+<style id="pageRules"></style></head>
 <body>
 <header class="appHeader">
   <div class="headerInner">
     <div class="brand">
-      <h1>Fire Zone Plan Builder <small style="font-size:13px">v6.1</small></h1>
+      <h1>Linaker · Fire Zone Plan <small style="font-size:13px">v7.0 RC</small></h1>
       <p>Engineer capture · Desktop preparation · Verification · Controlled issue</p>
     </div>
     <div class="modeTabs">
       <button id="modeEngineer" class="active">Engineer Survey</button>
-      <button id="modeDesktop">Desktop Review</button>
+      <button id="modeTeam">Shared workspace</button><button id="modeDesktop">Local review</button>
       <button id="modeFinal">Final Plan</button>
     </div>
   </div>
 </header>
 
 <main>
+<section class="hidden" id="teamMode">
+<div class="card"><div class="sectionTitle"><div><h2>Shared surveys</h2><div id="teamUser"></div></div><button id="teamRefresh">Refresh</button></div>
+<p class="notice" role="status" id="teamNote"></p><button id="setupTeam" hidden>Initialise owner account</button>
+<details id="memberBox" hidden><summary>Manage team roles</summary><p>Site access and survey roles are separate. Assign a role before granting site access. Use a separate verifier for each approval.</p>
+<div class="toolbar"><input id="memberEmail" type="email" placeholder="Work email"><select id="memberRole"><option>Engineer</option><option>Office</option><option>Verifier</option><option>Disabled</option></select><button id="addMember">Set role</button></div><p id="memberList"></p></details>
+<div id="teamList" class="queue"></div></div>
+<div class="card" id="teamDetail" hidden><h3 id="sharedTitle"></h3><select id="sharedFloor" aria-label="Review floor"></select>
+<p id="sharedNotes"></p><svg class="planSvg" id="sharedSvg" viewBox="0 0 760 500"></svg>
+<div id="sharedOps" class="toolbar"></div><h3>Revision history</h3><div id="history" class="toolbar"></div></div></section>
 <section id="engineerMode">
   <div class="card">
     <div class="sectionTitle">
@@ -73,13 +82,13 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
           <button type="button" id="photoBtn">Upload photo</button>
           <button type="button" id="cameraBtn">Take photo</button>
           <button id="scanBtn" class="blue">Run evidence scan</button>
-          <button id="clearPhoto">Clear photo</button>
+          <button id="rectify">Correct perspective</button><button id="revert">Restore original</button><button id="clearPhoto">Clear photo</button>
         </div>
         <div class="field" style="margin-top:8px">
           <label>Scan sensitivity</label>
           <input id="sensitivity" type="range" min="30" max="85" value="58">
         </div>
-        <div id="scanStatus" class="notice" style="margin-top:8px">The scanner reconstructs likely horizontal and vertical wall evidence only. Engineer review is required.</div>
+        <label><input id="cleanInk" type="checkbox" checked> Filter handwriting from walls</label><div id="scanStatus" class="notice" style="margin-top:8px">The scanner reconstructs likely horizontal and vertical wall evidence only. Engineer review is required.</div>
         <img id="photoPreview" class="photoPreview hidden" alt="Source plan preview">
       </div>
       <div class="panel">
@@ -100,7 +109,7 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
       <div><h3>2. Structural drawing</h3><div class="small">Everything placed remains editable. Drag existing items directly.</div></div>
       <div id="drawingStats" class="small"></div>
     </div>
-    <div class="toolbar">
+    <div id="outTools"><div id="toolsA" class="toolbar">
       <button data-tool="select" aria-pressed="false">Select / move</button>
       <button data-tool="wall" aria-pressed="true">Square wall</button>
       <button data-tool="angle" aria-pressed="false">Angled wall</button>
@@ -110,7 +119,7 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
       <button data-tool="doubleDoor" aria-pressed="false">Double door</button>
       <button data-tool="stairs" aria-pressed="false">Staircase</button>
     </div>
-    <div class="toolbar detailTools" style="margin-top:7px">
+    <div id="toolsB" class="toolbar detailTools" style="margin-top:7px">
       <button data-eng-marker="Main Entrance">Main Entrance</button>
       <button data-eng-marker="Fire Exit">Fire Exit</button>
       <button data-eng-marker="FACP">FACP</button>
@@ -118,14 +127,14 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
       <button data-eng-marker="You Are Here">You Are Here</button>
       <button data-eng-marker="Staircase">Staircase marker</button>
     </div>
-    <details style="margin:10px 0"><summary>How to correct a scan</summary>
-          <p>Drag a blue dashed wall to move it. Drag either orange end to resize. Keep or reject each section, or accept all remaining sections after checking them.</p>
+    </div><details style="margin:10px 0"><summary>How to correct a scan</summary>
+          <p>Drag a dashed wall to move it. Drag either orange end to resize. Keep or reject each section, or accept all remaining sections after checking them.</p>
           <p>Connected straight walls slide sideways. Switch off Keep walls connected to move a section freely. Zoom in for short walls. Use Select / move to adjust kept walls or split and join them.</p>
           <p>Recognise text separately. Correct the suggestions and add checked labels. Compare all walls, openings and labels with the photo before marking the floor ready.</p>
         </details>
         <div id="draftNote" class="small" role="status">Autosaves on this device</div>
     <div id="toolHint" class="small" style="margin:7px 0">Drag to draw a horizontal or vertical wall.</div>
-    <div class="layout2">
+    <div id="workbench"><div class="toolbar"><button id="expand">Full screen</button><button id="checkGaps">Check ends</button><button id="align">Align nearby ends</button><button id="suggest">Find openings &amp; stairs</button></div><div id="inTools"></div><p id="cadNote" role="status" class="small"></p><div class="toolbar" id="offers"></div><div class="layout2">
       <div>
         <div class="toolbar zoomBar" style="margin-bottom:7px">
           <button id="engZoomOut" type="button">− Zoom</button>
@@ -134,7 +143,7 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
           <button id="engPan" type="button" aria-pressed="false">Pan view</button>
           <span id="engZoomLabel" class="pill">100%</span>
         </div>
-        <div class="canvasWrap">
+        <div class="toolbar" id="quick"></div><div class="canvasWrap">
           <svg id="engineerSvg" class="planSvg" viewBox="0 0 760 500"></svg>
         </div>
       </div>
@@ -163,16 +172,16 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
     </div>
   </div>
 
-  <div class="card">
+  </div><div class="card">
     <div class="sectionTitle"><div><h3>3. Survey submission</h3><div class="small">All floors must be marked Ready before submission.</div></div></div>
     <div class="toolbar">
       <button id="saveDraft">Save draft</button>
       <button id="markFloorReady" class="blue">Mark current floor Ready</button>
-      <button id="submitSurvey" class="green">Review on this device</button>
+      <button class="green" disabled id="submitTeam">Submit to shared office</button><button id="submitSurvey" class="green">Review on this device</button>
       <button id="exportOffice" class="blue">Export for office</button>
     </div>
     <div class="toolbar" style="margin-top:10px">
-      <button id="backup">Download backup</button><button id="restore">Restore backup</button>
+      <button id="jlExport">Export survey CSV</button><button id="backup">Download backup</button><button id="restore">Restore backup</button>
       <input id="restoreFile" type="file" accept=".json" hidden>
       <span class="small">Use a backup to resume work. Transfer office files securely. Files include site photos.</span>
     </div>
@@ -269,7 +278,7 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
         <div class="field"><label>Revision</label><input id="revision" value="A"></div>
       </div>
       <div class="toolbar" style="margin-top:10px">
-        <button id="saveReview">Save review</button>
+        <span id="officeShared" hidden><button id="teamsave">Save shared revision</button><button id="teamprepare" class="green">Send for verification</button></span><button id="saveReview">Save review</button>
         <button id="markVerified" class="green">Mark verified / approved</button>
       </div>
       <div id="verifyMessage" class="small" style="margin-top:8px"></div>
@@ -291,8 +300,8 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
   </div>
   <p id="printNote" class="noPrint"></p><div id="finalSheet" class="finalSheet hidden">
     <div class="finalHeader">
-      <div><h2>FIRE ALARM ZONE PLAN</h2><div id="finalSite" class="finalMeta"></div></div>
-      <div style="text-align:right"><b>Fire Zone Plan</b><div id="finalRev" class="finalMeta"></div></div>
+      <div><h2>FIRE ALARM ZONE PLAN <small id="proof"></small></h2><div id="finalSite" class="finalMeta"></div></div>
+      <div style="text-align:right"><b style="color:#10384a">LINAKER</b><div id="finalRev" class="finalMeta"></div></div>
     </div>
     <svg id="finalSvg" class="planSvg" viewBox="0 0 760 500"></svg>
     <div id="finalLegend" class="legend"></div>
@@ -300,6 +309,6 @@ summary {cursor:pointer;color:#155e83;font-weight:bold}
   </div>
 </section>
 </main>
-<script src="app.js?v=6.1"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

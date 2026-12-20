@@ -174,6 +174,15 @@ test('engineer to office to final plan workflow', async ({ page }) => {
   await expect(page.locator('#issueBox')).toContainText('Office Preparer');
   await expect(page.locator('#issueBox')).toContainText('Competent Verifier');
   await expect(page.locator('#printFinal')).toBeEnabled();
+  for(const sheet of ['A3 Landscape','A4 Portrait','A3 Portrait','A4 Landscape']){
+    await page.selectOption('#paper',{label:sheet});
+    const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true});
+    const raw=pdf.toString('latin1');
+    expect(raw.match(/\/Type\s*\/Page\b/g)?.length).toBe(1);
+    const size=raw.match(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)/);
+    expect(+size[1]>+size[2]).toBe(sheet.includes('Landscape'));
+    expect(Math.max(+size[1],+size[2])>1000).toBe(sheet.includes('A3'));
+  }
   await page.click('#modeDesktop');
   await page.fill('#revision','B');
   await page.click('#saveReview');
