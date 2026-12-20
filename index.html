@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Fire Zone Plan Builder</title>
 <link rel="stylesheet" href="style.css">
+<style>
+#draftNote.notice,#importNote {display:block;margin:8px 0}
+summary {cursor:pointer;color:#155e83;font-weight:bold}
+#deskNotes {white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:700px){
+  .planSvg .handle{stroke:rgba(237,106,50,.15);stroke-width:18;vector-effect:non-scaling-stroke;pointer-events:all}
+  .layout2>*{min-width:0}
+  .planSvg{min-height:38vh}
+  .toolbar button{white-space:normal}
+}
+</style>
 </head>
 <body>
 <header class="appHeader">
@@ -26,7 +37,7 @@
   <div class="card">
     <div class="sectionTitle">
       <div><h2>Engineer Zone Plan Survey</h2><div class="small">Capture the building layout accurately. Do not decide fire alarm zones onsite.</div></div>
-      <span id="surveyStatus" class="pill orange">Draft</span>
+      <button id="newSurvey">New survey</button><span id="surveyStatus" class="pill orange">Draft</span>
     </div>
     <div class="grid4">
       <div class="field"><label>Customer</label><input id="customer" placeholder="Customer"></div>
@@ -107,7 +118,12 @@
       <button data-eng-marker="You Are Here">You Are Here</button>
       <button data-eng-marker="Staircase">Staircase marker</button>
     </div>
-    <div id="draftNote" class="small" role="status">Autosaves on this device</div>
+    <details style="margin:10px 0"><summary>How to correct a scan</summary>
+          <p>Drag a blue dashed wall to move it. Drag either orange end to resize. Keep or reject each section, or accept all remaining sections after checking them.</p>
+          <p>Connected straight walls slide sideways. Switch off Keep walls connected to move a section freely. Zoom in for short walls. Use Select / move to adjust kept walls or split and join them.</p>
+          <p>Recognise text separately. Correct the suggestions and add checked labels. Compare all walls, openings and labels with the photo before marking the floor ready.</p>
+        </details>
+        <div id="draftNote" class="small" role="status">Autosaves on this device</div>
     <div id="toolHint" class="small" style="margin:7px 0">Drag to draw a horizontal or vertical wall.</div>
     <div class="layout2">
       <div>
@@ -208,9 +224,9 @@
             <button id="deskZoomReset" type="button">100%</button>
             <button id="deskZoomIn" type="button">+ Zoom</button>
             <button id="deskPan" type="button" aria-pressed="false">Pan view</button>
-            <span id="deskZoomLabel" class="pill">100%</span>
+            <label>Source photo <input id="deskOverlay" type="range" min="0" max="100" value="0"></label><span id="deskZoomLabel" class="pill">100%</span>
           </div>
-          <div class="canvasWrap"><svg id="desktopSvg" class="planSvg" viewBox="0 0 760 500"></svg></div>
+          <p id="deskNotes" class="small"></p><div class="canvasWrap"><svg id="desktopSvg" class="planSvg" viewBox="0 0 760 500"></svg></div>
         </div>
         <div>
           <div class="panel">

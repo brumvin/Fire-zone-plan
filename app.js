@@ -679,6 +679,7 @@ $('scanBtn').onclick=function(){
   var source=f.source,img=new Image();$('scanStatus').textContent='Scanning wall evidence...';
   img.onerror=function(){$('scanStatus').textContent='Image could not be decoded.'};
   img.onload=function(){try{var found=squareScan(detectLinesFromImage(img,+$('sensitivity').value),+$('scanMargin').value,$('squareScan').checked);if(floor()!==f||f.source!==source)return;
+    if(!found.length&&f.pending?.walls.length){$('scanStatus').textContent='No new walls found. Existing preview retained.';return}
     snapshot();f.pending=found.length?{walls:found}:null;setTool("select");saveDraft(true);scanSelected=-1;renderEngineer();
     $('scanStatus').textContent=found.length+' candidate sections. Tap a blue wall to move or resize it; keep or reject individually. Check all geometry against source.';
   }catch(e){$('scanStatus').textContent='Scan failed: '+e.message}};img.src=source
@@ -708,6 +709,7 @@ function surveyReadiness(){
   if(!String(state.site||$('site').value||'').trim())warnings.push('Site not entered');
   state.floors.forEach(function(f){
     if(f.pending?.walls.length)hard.push(f.name+': unresolved scan candidates');
+    if(f.labels?.items.some(t=>t.keep))hard.push(f.name+': add checked labels or uncheck unwanted suggestions');
     if(!f.walls||!f.walls.length)hard.push(f.name+': no wall geometry');
     if(f.status!=='Ready')hard.push(f.name+': not marked Ready');
     if(!f.checks.exits)warnings.push(f.name+': exits not confirmed');
@@ -728,6 +730,7 @@ function updateReadiness(){
 }
 $('markFloorReady').onclick=function(){
   saveDraft(true);var f=floor();
+  if(f.labels?.items.some(t=>t.keep)){$('submitMessage').textContent='Add checked labels or uncheck unwanted suggestions first.';return}
   if(f.pending?.walls.length){$('submitMessage').textContent='Review pending walls first.';return}
   if(!f.walls.length){$('submitMessage').textContent='Add or scan the floor walls before marking this floor Ready.';updateReadiness();return}
   f.status='Ready';$('floorStatus').value='Ready';renderFloorTabs();saveDraft(true);updateReadiness();$('submitMessage').textContent=f.name+' marked Ready.'
@@ -763,6 +766,7 @@ function loadReviewMeta(){
 }
 function renderReviewFloorTabs(){var s=reviewSub(),h='';if(!s)return;s.floors.forEach(function(f,i){h+='<button data-rf="'+i+'" class="'+(i===reviewFloor?'active':'')+'">'+esc(f.name)+'</button>'});$('reviewFloorTabs').innerHTML=h;Array.from($('reviewFloorTabs').querySelectorAll('[data-rf]')).forEach(function(b){b.onclick=function(){reviewFloor=+b.dataset.rf;desktopSelected=null;renderReviewFloorTabs();renderDesktop()}})}
 
+$('deskOverlay').oninput=renderDesktop;
 function renderDesktop(){
   var f=reviewCurrentFloor();if(!f)return;f.rooms=f.rooms||[];f.markers=f.markers||[];var s='<rect width="760" height="500" fill="white"/>';
   f.rooms.forEach(function(r,i){s+=roomSvg(r,i,desktopSelected&&desktopSelected.kind==='room'&&desktopSelected.i===i)});
@@ -771,6 +775,9 @@ function renderDesktop(){
   f.stairs.forEach(function(x,i){s+=stairSvg(x,i,desktopSelected&&desktopSelected.kind==='stairs'&&desktopSelected.i===i)});
   f.markers.forEach(function(x,i){s+=markerSvg(x,i,desktopSelected&&desktopSelected.kind==='marker'&&desktopSelected.i===i)});
   if(desktopDrag&&desktopDrag.type==='room'){var x=Math.min(desktopDrag.start.x,desktopDrag.now.x),y=Math.min(desktopDrag.start.y,desktopDrag.now.y),rw=Math.abs(desktopDrag.now.x-desktopDrag.start.x),rh=Math.abs(desktopDrag.now.y-desktopDrag.start.y);s+='<rect class="guide" x="'+x+'" y="'+y+'" width="'+rw+'" height="'+rh+'"/>'}
+  $('deskOverlay').disabled=!f.source;
+  $('deskNotes').textContent=(f.source?'Use the slider to compare the drawing with the photo.':'No source photo attached.')+(f.notes?'\nEngineer notes · '+f.notes:'');
+  if(f.source&&+$('deskOverlay').value)s+='<image href="'+esc(f.source)+'" width="760" height="500" opacity="'+(+$('deskOverlay').value/100)+'" pointer-events="none"/>';
   $('desktopSvg').innerHTML=s;applyView($('desktopSvg'),desktopView,'deskZoomLabel');
   syncDesktopSizeControls();
   if($('desktopSelectedInfo'))$('desktopSelectedInfo').textContent=desktopSelected?(desktopSelected.kind==='door'?'Door selected — edit type, swing, handing, size or rotation.':desktopSelected.kind==='stairs'?'Staircase selected — drag the orange handle or use size/rotate controls.':desktopSelected.kind==='room'?'Room selected — drag its label independently or assign a zone.':desktopSelected.kind+' selected.'):'Nothing selected.';
@@ -885,8 +892,6 @@ dsvg.onpointerup=finishDesktop;dsvg.onpointercancel=finishDesktop;
 $('saveReview').onclick=function(){if(saveReviewData())$('verifyMessage').textContent='Review saved locally. Current status · '+reviewSub().status}
 $('markVerified').onclick=function(){
   var s=reviewSub();if(!s||!saveReviewData())return;var issues=[];
-
-  
   s.floors.forEach(function(f){if(!f.rooms||!f.rooms.length)issues.push(f.name+' has no rooms');else if(f.rooms.some(function(r){return !r.zone}))issues.push(f.name+' has unzoned rooms')});if(!$('preparedBy').value.trim())issues.push('Prepared by is required');if(!$('verifiedBy').value.trim())issues.push('Verified by is required');
   if(issues.length){$('verifyMessage').textContent='Cannot verify: '+issues.join(' · ');return}s.status='Verified';s.verifiedAt=new Date().toISOString();if(!saveQueue(queue)){s.status='In Review';s.verifiedAt='';return}$('reviewStatus').textContent='Verified';$('reviewStatus').className='pill green';$('verifyMessage').textContent='Plan verified and available in Final Plan mode.'
 };
@@ -921,6 +926,13 @@ $('paper').onchange=renderFinal;
 
 setInterval(function(){if(!drag&&!scanDrag&&!$('engineerMode').classList.contains('hidden'))saveDraft(true)},6000);
 window.addEventListener('beforeunload',function(){try{saveDraft(true)}catch(e){}});
+$('newSurvey').onclick=function(){
+  if(!confirm('Start a new survey? This will replace the current draft. Download a backup first if you need it. Office reviews stay on this device.'))return;
+  if(!saveDraft(true))return;
+  var old=state;state=newState();syncForm();
+  if(!saveDraft(true)){state=old;syncForm();return}
+  setTool('wall');setPan(engineerView,$('engPan'),false);resetView(esvg,engineerView,'engZoomLabel')
+};
 function downloadSurvey(office){
   saveDraft(true);
   var issues=surveyReadiness().hard;
