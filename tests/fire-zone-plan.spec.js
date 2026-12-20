@@ -62,7 +62,10 @@ test('engineer to office to final plan workflow', async ({ page }) => {
   stage('wall endpoint resize');
   // Select first wall and drag endpoint handle to change length.
   await page.click('[data-tool="select"]');
-  await page.locator('#engineerSvg [data-kind="wall"]').first().locator('line.wallHit').click({position:{x:80,y:1}});
+  await svg.scrollIntoViewIfNeeded();
+  const hit = page.locator('#engineerSvg [data-kind="wall"]').first().locator('line.wallHit');
+  const bounds = await hit.boundingBox();
+  await page.mouse.click(bounds.x+80,bounds.y+bounds.height/2);
   await expect(page.locator('#engineerSvg [data-kind="wallhandle"]')).toHaveCount(2);
   const h2 = page.locator('#engineerSvg [data-kind="wallhandle"][data-end="2"]');
   const hb = await h2.boundingBox();
@@ -150,7 +153,7 @@ test('engineer to office to final plan workflow', async ({ page }) => {
 
   stage('zone assignment');
   // Assign Zone 1 to room.
-  await page.locator('#desktopSvg [data-kind="room"]').first().click();
+  await page.locator('#roomList [data-rsel]').first().click();
   await page.click('#zoneButtons [data-zone="1"]');
   await expect(page.locator('#roomList')).toContainText('Zone 1');
 
@@ -160,6 +163,7 @@ test('engineer to office to final plan workflow', async ({ page }) => {
   await page.click('#markVerified');
   await expect(page.locator('#reviewStatus')).toHaveText('Verified');
 
+  await expect(page.locator('#verifyMessage')).toContainText('verified');
   stage('final output');
   // Final output.
   await page.click('#modeFinal');
@@ -169,6 +173,15 @@ test('engineer to office to final plan workflow', async ({ page }) => {
   await expect(page.locator('#finalLegend')).toContainText('Zone 1');
   await expect(page.locator('#issueBox')).toContainText('Office Preparer');
   await expect(page.locator('#issueBox')).toContainText('Competent Verifier');
+  await expect(page.locator('#printFinal')).toBeEnabled();
+  await page.click('#modeDesktop');
+  await page.fill('#revision','B');
+  await page.click('#saveReview');
+  await expect(page.locator('#reviewStatus')).toHaveText('In Review');
+  await page.click('#modeFinal');
+  await expect(page.locator('#printFinal')).toBeDisabled();
+  await expect(page.locator('#finalSheet')).toBeHidden();
+  expect(pageErrors).toEqual([]);
 });
 
 test('submission is blocked when floor is not ready', async ({ page }) => {
@@ -184,4 +197,30 @@ test('submission is blocked when floor is not ready', async ({ page }) => {
   await page.click('#submitSurvey');
   await expect(page.locator('#submitMessage')).toContainText('not marked Ready');
   await expect(page.locator('#engineerMode')).toBeVisible();
+});
+
+
+test('photo scan survives reload and cannot be submitted unfinished',async({page})=>{
+  await page.goto('http://127.0.0.1:4173/');
+  const photo=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=760;c.height=500;
+    const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,760,500);
+    g.lineWidth=5;g.strokeRect(100,100,440,280);
+    return c.toDataURL().split(',')[1];
+  });
+  await page.setInputFiles('#photoInput',{name:'sketch.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64')});
+  await expect(page.locator('#photoPreview')).toBeVisible();
+  await page.click('#scanBtn');
+  const walls=page.locator('#engineerSvg [data-kind="scanwall"]');
+  await expect(walls.first()).toBeAttached();
+  const n=await walls.count();expect(n).toBeGreaterThan(1);
+  await walls.first().dispatchEvent('pointerdown',{pointerId:55,clientX:120,clientY:120});
+  await page.locator('#engineerSvg').dispatchEvent('pointerup',{pointerId:55});
+  await page.click('#scanKeepWall');
+  await page.reload();
+  await expect(walls).toHaveCount(n-1);
+  await expect(page.locator('#engineerSvg [data-kind="wall"]')).toHaveCount(1);
+  await page.click('#markFloorReady');
+  await page.click('#submitSurvey');
+  await expect(page.locator('#submitMessage')).toContainText('unresolved scan');
 });

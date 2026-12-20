@@ -10,7 +10,7 @@
 <header class="appHeader">
   <div class="headerInner">
     <div class="brand">
-      <h1>Fire Zone Plan Builder</h1>
+      <h1>Fire Zone Plan Builder <small style="font-size:13px">v6.1</small></h1>
       <p>Engineer capture · Desktop preparation · Verification · Controlled issue</p>
     </div>
     <div class="modeTabs">
@@ -107,6 +107,7 @@
       <button data-eng-marker="You Are Here">You Are Here</button>
       <button data-eng-marker="Staircase">Staircase marker</button>
     </div>
+    <div id="draftNote" class="small" role="status">Autosaves on this device</div>
     <div id="toolHint" class="small" style="margin:7px 0">Drag to draw a horizontal or vertical wall.</div>
     <div class="layout2">
       <div>
@@ -123,6 +124,8 @@
       </div>
       <div class="panel">
         <b>Selected item</b>
+        <div id="wallOps" hidden><button id="splitWall">Split at centre</button> <button id="joinWall">Join touching walls</button></div>
+        <button id="editLabel" hidden>Edit label</button>
         <div id="selectedInfo" class="small" style="margin:8px 0 12px">Nothing selected.</div>
         <div id="engineerSizeControls" class="field hidden" style="margin-bottom:10px">
           <label>Exact item size — <span id="engineerSizeText">100%</span></label>
@@ -149,7 +152,13 @@
     <div class="toolbar">
       <button id="saveDraft">Save draft</button>
       <button id="markFloorReady" class="blue">Mark current floor Ready</button>
-      <button id="submitSurvey" class="green">Submit to Office Review</button>
+      <button id="submitSurvey" class="green">Review on this device</button>
+      <button id="exportOffice" class="blue">Export for office</button>
+    </div>
+    <div class="toolbar" style="margin-top:10px">
+      <button id="backup">Download backup</button><button id="restore">Restore backup</button>
+      <input id="restoreFile" type="file" accept=".json" hidden>
+      <span class="small">Use a backup to resume work. Transfer office files securely. Files include site photos.</span>
     </div>
     <div id="readinessSummary" class="notice" style="margin-top:10px">Checking survey readiness…</div>
     <div id="submitMessage" class="small" style="margin-top:8px">Draft autosaves locally on this device.</div>
@@ -163,6 +172,9 @@
       <div><h2>Desktop Review Queue</h2><div class="small">Prepare the controlled zone plan from submitted engineer evidence.</div></div>
       <button id="refreshQueue">Refresh queue</button>
     </div>
+    <button id="importOffice" class="blue">Import survey</button>
+    <input id="officeFile" type="file" accept=".json" hidden>
+    <span id="importNote" role="status" class="small">This queue is saved in this browser only.</span>
     <div id="queue" class="queue"></div>
   </div>
 
@@ -261,7 +273,7 @@
     </div>
     <div class="toolbar" style="margin-top:10px"><button id="renderFinal">Refresh final plan</button><button id="printFinal" class="primary">Print / Save PDF</button></div>
   </div>
-  <div id="finalSheet" class="finalSheet">
+  <p id="printNote" class="noPrint"></p><div id="finalSheet" class="finalSheet hidden">
     <div class="finalHeader">
       <div><h2>FIRE ALARM ZONE PLAN</h2><div id="finalSite" class="finalMeta"></div></div>
       <div style="text-align:right"><b>Fire Zone Plan</b><div id="finalRev" class="finalMeta"></div></div>
@@ -272,6 +284,6 @@
   </div>
 </section>
 </main>
-<script src="app.js"></script>
+<script src="app.js?v=6.1"></script>
 </body>
 </html>
